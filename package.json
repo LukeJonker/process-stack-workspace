@@ -1,0 +1,63 @@
+{
+  "name": "process-stack-workspace",
+  "productName": "Process Stack Workspace",
+  "version": "1.0.0",
+  "description": "Modular process stack development workspace",
+  "author": "lnjonker76 <lnjonker76@gmail.com>",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:editor": "esbuild note-editor/src.js --bundle --format=iife --target=chrome120 --outfile=note-editor.bundle.js",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "build": {
+    "appId": "com.lnjonker.process-stack-workspace",
+    "icon": "app-icon.ico",
+    "files": [
+      "main.js",
+      "app.js",
+      "index.html",
+      "style.css",
+      "flowchart.js",
+      "note-flowchart.js",
+      "note-editor.bundle.js",
+      "app-icon.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "tagnet",
+        "to": "tagnet",
+        "filter": ["**/*", "!**/__pycache__/**", "!**/.tagnet/**"]
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "LukeJonker",
+      "repo": "process-stack-workspace"
+    }
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
+    "esbuild": "^0.28.1"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.104.1",
+    "@codemirror/commands": "^6.10.3",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/search": "^6.7.1",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.43.1",
+    "electron-updater": "^6.3.9"
+  }
+}

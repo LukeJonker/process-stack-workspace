@@ -1,0 +1,8 @@
+{
+  "id": "scratchpad",
+  "name": "Scratchpad",
+  "icon": "ti-note",
+  "version": "1.0.0",
+  "description": "A minimal example package: a plain-text scratch note saved into the workspace.",
+  "entry": "index.js"
+}

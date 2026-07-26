@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' 'unsafe-inline' 'unsafe-eval' file: data: https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com;">
+  <title>Process Stack Workspace</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@700&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- SPLASH -->
+<div id="splash-screen">
+  <div class="splash-inner">
+    <div class="splash-logo"><i class="ti ti-stack-2"></i></div>
+    <div class="splash-title">Process Stack</div>
+    <div class="splash-dot-row">
+      <div class="splash-dot"></div><div class="splash-dot"></div><div class="splash-dot"></div>
+    </div>
+  </div>
+</div>
+
+<!-- NAME INPUT MODAL -->
+<div class="modal-overlay" id="name-modal-overlay">
+  <div class="name-modal">
+    <div class="name-modal-title" id="name-modal-title">New Root Stack</div>
+    <input class="name-modal-input" id="name-modal-input" type="text" placeholder="Stack name…" spellcheck="false" />
+    <div class="name-modal-row">
+      <button class="name-modal-btn" id="name-modal-cancel">Cancel</button>
+      <button class="name-modal-btn primary" id="name-modal-confirm">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- LINK-EXISTING STACK PICKER MODAL -->
+<div class="modal-overlay" id="link-modal-overlay">
+  <div class="name-modal" style="width:340px;">
+    <div class="name-modal-title">Link Existing Stack</div>
+    <div class="link-modal-list" id="link-modal-list"></div>
+    <div class="name-modal-row">
+      <button class="name-modal-btn" id="link-modal-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- APP SHELL -->
+<div class="app">
+
+  <!-- TITLEBAR -->
+  <div class="titlebar">
+    <div class="titlebar-left">
+      <button class="tb-btn" id="left-toggle" title="Toggle navigator">
+        <i class="ti ti-layout-sidebar-left-collapse" id="left-toggle-icon"></i>
+      </button>
+    </div>
+
+    <div class="titlebar-center">
+      <div class="titlebar-drag-region"></div>
+      <div class="breadcrumb" id="breadcrumb"></div>
+      <!-- Tasks section: label + actions live here (replaces the breadcrumb) -->
+      <div class="tasks-titlebar" id="tasks-titlebar" style="display:none;">
+        <span class="tasks-tb-label"><i class="ti ti-checklist"></i> Tasks</span>
+        <div class="tasks-tb-actions">
+          <button class="tasks-tb-btn" id="tb-new-group"><i class="ti ti-folder-plus"></i> New group</button>
+          <button class="tasks-tb-btn primary" id="tb-new-task"><i class="ti ti-plus"></i> New task</button>
+        </div>
+      </div>
+      <!-- Network section: current network · current note (replaces the breadcrumb) -->
+      <div class="net-titlebar" id="network-titlebar" style="display:none;">
+        <span class="net-tb-label"><i class="ti ti-affiliate"></i> <span id="net-tb-network">Global</span></span>
+        <span class="net-tb-sep" id="net-tb-sep">\</span>
+        <span class="net-tb-note" id="net-tb-note"></span>
+      </div>
+    </div>
+
+    <div class="titlebar-right">
+      <button class="tb-btn disabled" id="nav-back" title="Back (previously open file)">
+        <i class="ti ti-arrow-left"></i>
+      </button>
+      <button class="tb-btn disabled" id="nav-fwd" title="Forward">
+        <i class="ti ti-arrow-right"></i>
+      </button>
+      <div class="tb-sep"></div>
+      <div class="titlebar-dot close"    id="btn-close"></div>
+      <div class="titlebar-dot minimize" id="btn-minimize"></div>
+      <div class="titlebar-dot expand"   id="btn-expand"></div>
+    </div>
+  </div>
+
+  <!-- BODY -->
+  <div class="body">
+
+    <!-- ACTIVITY RAIL — top-level section switcher -->
+    <div class="activity-rail" id="activity-rail">
+      <button class="rail-btn active" id="rail-notes" title="Notes workspace">
+        <i class="ti ti-notebook"></i>
+      </button>
+      <button class="rail-btn" id="rail-network" title="Network">
+        <i class="ti ti-affiliate"></i>
+      </button>
+      <button class="rail-btn" id="rail-math" title="Math workspace">
+        <span class="rail-glyph" aria-hidden="true">&#928;</span>
+      </button>
+      <button class="rail-btn" id="rail-tasks" title="Tasks">
+        <i class="ti ti-checklist"></i>
+      </button>
+      <button class="rail-btn" id="rail-agentic" title="Agentic systems (streams + memory)">
+        <i class="ti ti-robot"></i>
+      </button>
+      <button class="rail-btn" id="rail-usage" title="Token usage" style="margin-top:auto;">
+        <i class="ti ti-chart-bar"></i>
+      </button>
+      <button class="rail-btn" id="rail-settings" title="Settings">
+        <i class="ti ti-settings"></i>
+      </button>
+    </div>
+
+    <!-- LEFT SIDEBAR — split 50/50: project stacks (top) + notes (bottom) -->
+    <div class="sidebar left" id="left-sidebar">
+      <div class="sidebar-resize left-edge" id="left-resize"></div>
+
+      <!-- Network filter: which network's files populate the lists below -->
+      <div class="notews-net" id="notews-net" title="Choose which network's files are shown">
+        <i class="ti ti-affiliate"></i>
+        <span class="notews-net-name" id="notews-net-name">Global</span>
+        <i class="ti ti-chevron-down notews-net-chev"></i>
+      </div>
+
+      <!-- TOP HALF: project stack roots -->
+      <div class="sidebar-pane" id="pane-projects">
+        <div class="sidebar-section-label">
+          <i class="ti ti-sitemap"></i> PROJECT STACKS
+        </div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="stack-search" placeholder="Search root stacks…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="stack-tree">
+          <div class="tree-empty" id="tree-empty">
+            <i class="ti ti-folder-open"></i>
+            <span>Open a workspace<br>to get started</span>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-root-stack">
+            <i class="ti ti-plus"></i> New Root Stack
+          </button>
+        </div>
+      </div>
+
+      <!-- BOTTOM HALF: note files -->
+      <div class="sidebar-pane" id="pane-notes">
+        <div class="sidebar-section-label">
+          <i class="ti ti-notes"></i> NOTES
+        </div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="note-search" placeholder="Search notes…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="note-list">
+          <div class="tree-empty" id="note-empty">
+            <i class="ti ti-note"></i>
+            <span>No notes yet</span>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-note">
+            <i class="ti ti-plus"></i> New Note
+          </button>
+        </div>
+      </div>
+
+      <!-- THIRD: code files -->
+      <div class="sidebar-pane" id="pane-code">
+        <div class="sidebar-section-label">
+          <i class="ti ti-code"></i> CODE FILES
+        </div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="code-search" placeholder="Search code files…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="code-list">
+          <div class="tree-empty" id="code-empty">
+            <i class="ti ti-code"></i>
+            <span>No code files yet</span>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-code">
+            <i class="ti ti-plus"></i> New Code File
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- NETWORK LEFT SIDEBAR — networks (top third) + documents (bottom two-thirds), built in app.js -->
+    <div class="sidebar left section-hidden" id="left-sidebar-network">
+      <div class="sidebar-resize left-edge" id="left-resize-network"></div>
+      <div class="sidebar-pane net-pane-networks" id="net-pane-networks"></div>
+      <div class="sidebar-pane net-pane-docs" id="net-pane-docs"></div>
+    </div>
+
+    <!-- TASKS LEFT SIDEBAR — task groups list + actions -->
+    <div class="sidebar left section-hidden" id="left-sidebar-tasks">
+      <div class="sidebar-resize left-edge" id="left-resize-tasks"></div>
+      <div class="sidebar-pane">
+        <div class="sidebar-section-label tasks-groups-label">
+          <span><i class="ti ti-checklist"></i> TASK GROUPS</span>
+          <button class="tasks-sidebar-collapse" id="tasks-sidebar-collapse" title="Collapse sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+        </div>
+        <div class="sidebar-scroll" id="tasks-group-list">
+          <div class="tree-empty" id="tasks-group-empty">
+            <i class="ti ti-checklist"></i>
+            <span>No tasks yet</span>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-task"><i class="ti ti-plus"></i> New Task</button>
+          <button class="sidebar-action-btn" id="btn-new-group"><i class="ti ti-folder-plus"></i> New Group</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MATH LEFT SIDEBAR — Workspaces / Definitions / Theorems (mirrors the note sidebar) -->
+    <div class="sidebar left section-hidden" id="left-sidebar-math">
+      <div class="sidebar-resize left-edge" id="left-resize-math"></div>
+
+      <!-- Workspaces -->
+      <div class="sidebar-pane" id="pane-math-ws">
+        <div class="sidebar-section-label"><i class="ti ti-notebook"></i> WORKSPACES</div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="math-ws-search" placeholder="Search workspaces…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="math-ws-list">
+          <div class="tree-empty" id="math-ws-empty"><i class="ti ti-notebook"></i><span>No workspaces yet</span></div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-math-ws"><i class="ti ti-plus"></i> New Workspace</button>
+        </div>
+      </div>
+
+      <!-- Definitions -->
+      <div class="sidebar-pane" id="pane-math-def">
+        <div class="sidebar-section-label"><i class="ti ti-file-symlink"></i> DEFINITIONS</div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="math-def-search" placeholder="Search definitions…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="math-def-list">
+          <div class="tree-empty" id="math-def-empty"><i class="ti ti-file-symlink"></i><span>No definitions yet</span></div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-math-def"><i class="ti ti-plus"></i> New Definition</button>
+        </div>
+      </div>
+
+      <!-- Theorems -->
+      <div class="sidebar-pane" id="pane-math-thm">
+        <div class="sidebar-section-label"><i class="ti ti-math-symbols"></i> THEOREMS</div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="math-thm-search" placeholder="Search theorems…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="math-thm-list">
+          <div class="tree-empty" id="math-thm-empty"><i class="ti ti-math-symbols"></i><span>No theorems yet</span></div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-math-thm"><i class="ti ti-plus"></i> New Theorem</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AGENTIC LEFT SIDEBAR — list of saved streams (mirrors the notes list) -->
+    <div class="sidebar left section-hidden" id="left-sidebar-agentic">
+      <div class="sidebar-resize left-edge" id="left-resize-agentic"></div>
+      <div class="sidebar-pane">
+        <div class="agentic-subnav">
+          <button class="agentic-subtab active" data-asub="streams"><i class="ti ti-robot"></i> Streams</button>
+          <button class="agentic-subtab" data-asub="memory"><i class="ti ti-brain"></i> Memory</button>
+        </div>
+        <div class="sidebar-section-label">
+          <i class="ti ti-robot"></i> AGENTIC STREAMS
+        </div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="stream-search" placeholder="Search streams…" spellcheck="false" />
+        </div>
+        <div class="sidebar-scroll" id="stream-list">
+          <div class="tree-empty" id="stream-empty">
+            <i class="ti ti-message-2-cog"></i>
+            <span>No streams yet</span>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-new-stream">
+            <i class="ti ti-plus"></i> New Stream
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MEMORY LEFT SIDEBAR — list of captured conversations -->
+    <div class="sidebar left section-hidden" id="left-sidebar-memory">
+      <div class="sidebar-resize left-edge" id="left-resize-memory"></div>
+      <div class="sidebar-pane">
+        <div class="agentic-subnav">
+          <button class="agentic-subtab" data-asub="streams"><i class="ti ti-robot"></i> Streams</button>
+          <button class="agentic-subtab active" data-asub="memory"><i class="ti ti-brain"></i> Memory</button>
+        </div>
+        <div class="sidebar-section-label">
+          <i class="ti ti-brain"></i> MEMORY
+        </div>
+        <div class="sidebar-search">
+          <i class="ti ti-search"></i>
+          <input type="text" id="mem-search" placeholder="Search conversations…" spellcheck="false" />
+        </div>
+        <div class="sidebar-search">
+          <i class="ti ti-brain"></i>
+          <input type="text" id="mem-unit-search" placeholder="Walk the memory (semantic)…" spellcheck="false" />
+        </div>
+        <div class="mem-search-results" id="mem-search-results"></div>
+        <div class="sidebar-scroll" id="mem-conv-list">
+          <div class="tree-empty" id="mem-conv-empty">
+            <i class="ti ti-books"></i>
+            <span>No memories yet</span>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-action-btn" id="btn-self-portrait">
+            <i class="ti ti-user-heart"></i> Self-portrait
+          </button>
+          <button class="sidebar-action-btn" id="btn-import-mem">
+            <i class="ti ti-download"></i> Import transcript
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CANVAS AREA (holds both flowchart and file views) -->
+    <div class="canvas-area" id="canvas-area">
+
+      <!-- FLOWCHART VIEW (mounted into the left pane while a stack's Flowchart
+           tab is active; parked here hidden otherwise) -->
+      <div class="canvas-wrap" id="canvas-wrap">
+        <svg id="svg-layer" style="position:absolute;top:0;left:0;pointer-events:none;overflow:visible;"></svg>
+        <div id="canvas"></div>
+      </div>
+
+      <!-- FILE VIEW — split: left editable parent, right read-only children -->
+      <div class="stack-file-view hidden" id="stack-file-view">
+        <!-- LEFT: editable file of current stack -->
+        <div class="sfv-pane sfv-left" id="sfv-left">
+          <div class="sfv-pane-header">
+            <i class="ti ti-file-pencil sfv-title-icon"></i>
+            <span id="sfv-left-title">Current stack</span>
+            <!-- stack-only: File / Flowchart view tabs, beside the title -->
+            <div class="view-tabs" id="project-view-tabs">
+              <button class="view-tab" id="vtab-file" title="File view">
+                <i class="ti ti-file-description"></i> File
+              </button>
+              <button class="view-tab active" id="vtab-flow" title="Flowchart view">
+                <i class="ti ti-git-branch"></i> Flowchart
+              </button>
+            </div>
+            <!-- stack flowchart tools (shown in Flowchart view only; icon-only to fit the header) -->
+            <div id="flow-toolbar-btns">
+              <button class="ctb-btn" id="ctb-add-process" title="Add Process Stack"><i class="ti ti-stack-2"></i></button>
+              <button class="ctb-btn" id="ctb-add-basic" title="Add Basic Block"><i class="ti ti-box"></i></button>
+              <button class="ctb-btn" id="ctb-add-data" title="Add Data Block"><i class="ti ti-database"></i></button>
+              <button class="ctb-btn" id="ctb-add-pin" title="Add Pin (routing waypoint)"><i class="ti ti-circle-dot"></i></button>
+              <button class="ctb-btn" id="ctb-add-link" title="Link to an existing stack (no new file)"><i class="ti ti-link"></i></button>
+              <!-- hidden buttons kept for JS wiring, never shown -->
+              <button id="ctb-zoom-in"    style="display:none;"></button>
+              <button id="ctb-zoom-out"   style="display:none;"></button>
+              <button id="ctb-zoom-fit"   style="display:none;"></button>
+              <button id="ctb-undo"       style="display:none;"></button>
+              <button id="ctb-redo"       style="display:none;"></button>
+              <button id="ctb-delete-sel" style="display:none;"></button>
+              <span   id="zoom-label"     style="display:none;"></span>
+            </div>
+            <!-- note-only: body toggle (Primary/Secondary) -->
+            <div class="sfv-hdr-note-tools" id="sfv-note-hdr-tools" style="display:none;">
+              <button class="sfv-hdr-tab active" id="ntab-primary" title="Primary note (overview)">
+                <i class="ti ti-file-text"></i> Primary
+              </button>
+              <button class="sfv-hdr-tab" id="ntab-secondary" title="Secondary note (rough work / details)">
+                <i class="ti ti-file-pencil"></i> Secondary
+              </button>
+              <button class="sfv-hdr-tab" id="ntab-flow" title="Flowchart" style="display:none;">
+                <i class="ti ti-vector"></i> Flowchart
+              </button>
+              <button class="sfv-hdr-tab" id="ntab-addflow" title="Add a file to this note" style="display:none;">
+                <i class="ti ti-plus"></i>
+              </button>
+            </div>
+            <!-- file actions (notes + project-stack files): export / push -->
+            <div class="sfv-file-actions" id="sfv-file-actions">
+              <button class="sfv-hdr-tab sfv-hdr-export" id="ntb-export-pdf" title="Export this file as a PDF">
+                <i class="ti ti-file-type-pdf"></i>
+              </button>
+              <button class="sfv-hdr-tab sfv-hdr-export" id="ntb-push-github" title="Push this file to GitHub">
+                <i class="ti ti-brand-github"></i>
+              </button>
+            </div>
+            <!-- code-only: run/stop (language selector lives in the companion toolbar) -->
+            <div class="sfv-hdr-code-tools" id="sfv-code-hdr-tools" style="display:none;">
+              <button class="tb-icon-btn sfv-run-btn" id="code-run-btn" title="Run this file">
+                <i class="ti ti-player-play-filled"></i>
+              </button>
+            </div>
+            <!-- raw-markdown toggle — show the markdown source instead of the rendered view -->
+            <button class="tb-icon-btn" id="ntb-mdraw" style="display:none;" title="Toggle raw markdown — show the source instead of the rendered view">
+              <i class="ti ti-markdown"></i>
+            </button>
+            <!-- minimap toggle — any live-preview editor (notes + stack file view) -->
+            <button class="tb-icon-btn" id="ntb-minimap" style="display:none;" title="Toggle minimap — a scaled overview down the right edge">
+              <i class="ti ti-map-2"></i>
+            </button>
+            <button class="sfv-max-btn" id="sfv-left-max" title="Expand this pane to full width / restore split">
+              <i class="ti ti-chevrons-right"></i>
+            </button>
+          </div>
+          <!-- Stage: editor + (optional) minimap, side by side -->
+          <div class="sfv-left-stage" id="sfv-left-stage">
+            <div class="sfv-pane-body" id="sfv-left-body">
+              <!-- editable textarea injected here -->
+            </div>
+            <div class="sfv-minimap" id="sfv-minimap" style="display:none;">
+              <canvas id="sfv-minimap-canvas"></canvas>
+              <div class="sfv-minimap-viewport" id="sfv-minimap-viewport"></div>
+              <div class="sfv-minimap-cursor" id="sfv-minimap-cursor" style="display:none;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RESIZE HANDLE -->
+        <div class="sfv-divider" id="sfv-divider"></div>
+
+        <!-- RIGHT: read-only child stacks stacked vertically -->
+        <div class="sfv-pane sfv-right" id="sfv-right">
+          <div class="sfv-pane-header">
+            <div class="sfv-hdr-left">
+              <i class="ti ti-files" id="sfv-right-icon"></i>
+              <span id="sfv-right-label">FILE CARDS VIEW</span>
+            </div>
+            <!-- center third: tools for the currently-open right tab -->
+            <div class="sfv-hdr-tools" id="sfv-tools"></div>
+            <div class="sfv-hdr-right">
+              <div class="sfv-right-tabs">
+                <button class="sfv-rtab" id="sfv-rtab-meta" title="Metadata" style="display:none;">
+                  <i class="ti ti-list-details"></i>
+                </button>
+
+                <button class="sfv-rtab" id="sfv-rtab-editor" title="Block editor — the selected block's file" style="display:none;">
+                  <i class="ti ti-cursor-text"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-tree" title="Meta data (hierarchy + references)">
+                  <i class="ti ti-git-branch"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-chat" title="Claude chat">
+                  <i class="ti ti-message-chatbot"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-problems" title="Problem sets & tests" style="display:none;">
+                  <i class="ti ti-list-check"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-ref" title="Reference note" style="display:none;">
+                  <i class="ti ti-book"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-companion" title="Code companion — run, terminal, plots" style="display:none;">
+                  <i class="ti ti-terminal-2"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-flow" title="Flowchart" style="display:none;">
+                  <i class="ti ti-vector"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-tasks" title="Tasks — pinned + task groups">
+                  <i class="ti ti-checklist"></i>
+                </button>
+                <button class="sfv-rtab" id="sfv-rtab-queue" title="AI API queue — tagging &amp; transcription jobs">
+                  <i class="ti ti-sparkles"></i><span class="net-queue-badge" style="display:none;"></span>
+                </button>
+              </div>
+              <button class="sfv-refresh-btn" id="sfv-refresh-btn" title="Refresh child stacks">
+                <i class="ti ti-refresh"></i>
+              </button>
+              <button class="sfv-max-btn" id="sfv-right-max" title="Expand this pane to full width / restore split">
+                <i class="ti ti-chevrons-left"></i>
+              </button>
+            </div>
+          </div>
+          <div class="sfv-pane-body" id="sfv-right-body">
+            <!-- child file cards injected here -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Empty state overlay -->
+      <div class="canvas-empty" id="canvas-empty">
+        <i class="ti ti-stack-2"></i>
+        <p>Open a workspace or create a root stack<br>to begin building your process hierarchy.</p>
+        <button class="canvas-empty-btn" id="canvas-empty-btn">
+          <i class="ti ti-folder-open"></i> Open Workspace
+        </button>
+      </div>
+    </div>
+
+    <!-- NETWORK AREA — association navigation / tag bank / search (built in app.js) -->
+    <div class="agentic-area section-hidden" id="network-area">
+      <div class="network-root" id="network-root"></div>
+    </div>
+
+    <!-- MATH AREA — two panes: left editor(s) + right metadata (mirrors the note SFV) -->
+    <div class="agentic-area section-hidden" id="math-area">
+      <div class="math-split" id="math-split">
+        <!-- LEFT: definition/theorem/workspace editor(s) -->
+        <div class="sfv-pane sfv-left" id="math-left">
+          <div class="sfv-pane-header">
+            <i class="ti ti-math-function sfv-title-icon" id="math-left-icon"></i>
+            <span id="math-left-title">No selection</span>
+            <!-- def/thm only: primary (Definition/Theorem) | secondary (Examples) -->
+            <div class="sfv-hdr-note-tools" id="math-body-tabs" style="display:none;">
+              <button class="sfv-hdr-tab active" id="math-tab-primary" title="The definition / theorem">
+                <i class="ti ti-file-text"></i> <span id="math-tab-primary-label">Definition</span>
+              </button>
+              <button class="sfv-hdr-tab" id="math-tab-examples" title="Secondary (a regular note)">
+                <i class="ti ti-note"></i> Secondary
+              </button>
+            </div>
+            <button class="sfv-max-btn" id="math-left-max" title="Expand this pane to full width / restore split">
+              <i class="ti ti-chevrons-right"></i>
+            </button>
+          </div>
+          <div class="sfv-left-stage">
+            <div class="sfv-pane-body" id="math-left-body"></div>
+          </div>
+        </div>
+
+        <div class="sfv-divider" id="math-divider"></div>
+
+        <!-- RIGHT: metadata (dependencies + conditions) -->
+        <div class="sfv-pane sfv-right" id="math-right">
+          <div class="sfv-pane-header">
+            <div class="sfv-hdr-left">
+              <i class="ti ti-list-details" id="math-right-icon"></i>
+              <span id="math-right-title">METADATA</span>
+            </div>
+            <div class="sfv-hdr-right">
+              <div class="sfv-right-tabs">
+                <button class="sfv-rtab active" id="math-rtab-meta" title="Metadata"><i class="ti ti-list-details"></i></button>
+                <button class="sfv-rtab" id="math-rtab-graph" title="Proof graph" style="display:none;"><i class="ti ti-binary-tree"></i></button>
+                <button class="sfv-rtab" id="math-rtab-tasks" title="Tasks — pinned + task groups"><i class="ti ti-checklist"></i></button>
+                <button class="sfv-rtab" id="math-rtab-queue" title="AI API queue — tagging &amp; transcription jobs"><i class="ti ti-sparkles"></i><span class="net-queue-badge" style="display:none;"></span></button>
+              </div>
+              <button class="sfv-max-btn" id="math-right-max" title="Expand this pane to full width / restore split">
+                <i class="ti ti-chevrons-left"></i>
+              </button>
+            </div>
+          </div>
+          <div class="sfv-pane-body" id="math-right-body"></div>
+        </div>
+      </div>
+
+      <!-- Empty state overlay -->
+      <div class="canvas-empty" id="math-empty">
+        <i class="ti ti-math-function"></i>
+        <p>Open or create a workspace, definition, or theorem<br>from the sidebar to begin.</p>
+      </div>
+    </div>
+
+    <!-- TASKS AREA — placeholder (specification to follow) -->
+    <div class="agentic-area section-hidden" id="tasks-area">
+      <div class="canvas-empty">
+        <i class="ti ti-checklist"></i>
+        <p>Tasks<br>This section is being built — specifications to follow.</p>
+      </div>
+    </div>
+
+    <!-- AGENTIC AREA — supervised Claude looping (and future systems) -->
+    <div class="agentic-area section-hidden" id="agentic-area">
+
+      <!-- System sub-tabs -->
+      <div class="canvas-toolbar">
+        <div class="view-tabs" id="agentic-system-tabs">
+          <button class="view-tab active" id="atab-loop" title="Supervised Claude looping">
+            <i class="ti ti-repeat"></i> Supervised Loop
+          </button>
+        </div>
+        <div class="tb-sep"></div>
+        <span class="canvas-hint" id="loop-toolbar-hint">No stream open</span>
+      </div>
+
+      <!-- LOOP VIEW -->
+      <div class="loop-view hidden" id="loop-view">
+
+        <!-- Control bar -->
+        <div class="loop-controls">
+          <div class="loop-row loop-row-top">
+            <input class="loop-name" id="loop-name" type="text" spellcheck="false" placeholder="Stream name" readonly />
+            <div class="loop-status" id="loop-status">
+              <span class="loop-continuity-badge" id="loop-continuity-badge" title="This stream began with memory loaded"><i class="ti ti-brain"></i> memory-grounded</span>
+              <span class="loop-capture-badge" id="loop-capture-badge" title="Live-capturing into memory"><i class="ti ti-pin"></i> captured 0</span>
+              <span class="loop-badge idle" id="loop-badge">idle</span>
+              <span class="loop-iter" id="loop-iter-count">0 iterations</span>
+            </div>
+          </div>
+          <div class="loop-row loop-row-settings">
+            <label class="loop-setting">Model
+              <select id="loop-model">
+                <option value="claude-sonnet-4-6">Sonnet 4.6</option>
+                <option value="claude-opus-4-8">Opus 4.8</option>
+                <option value="claude-haiku-4-5">Haiku 4.5</option>
+              </select>
+            </label>
+            <label class="loop-setting">Iterations / run
+              <input type="number" id="loop-iters" min="1" max="100" value="5" />
+            </label>
+            <label class="loop-setting">Max tokens / step
+              <input type="number" id="loop-maxtok" min="64" max="8192" step="64" value="1024" />
+            </label>
+            <label class="loop-setting loop-check">
+              <input type="checkbox" id="loop-thinking" /> Show thinking
+            </label>
+            <label class="loop-setting loop-check" title="Live-capture this stream into Memory as it runs. Can be toggled mid-run — turning it on back-fills the whole stream so far.">
+              <input type="checkbox" id="loop-capture" /> Capture to memory
+            </label>
+            <label class="loop-setting" title="If the model's output contains this text, the loop pauses itself — even if iterations remain.">Pause phrase
+              <input type="text" id="loop-pausephrase" placeholder="e.g. [PAUSE]" />
+            </label>
+            <div class="loop-buttons">
+              <button class="btn primary" id="loop-run"><i class="ti ti-player-play"></i> <span id="loop-run-label">Run</span></button>
+              <button class="btn" id="loop-pause"><i class="ti ti-player-pause"></i> Pause</button>
+              <button class="btn" id="loop-stop"><i class="ti ti-player-stop"></i> Stop</button>
+              <button class="btn" id="loop-reset" title="Clear the stream back to its seed prompt"><i class="ti ti-rotate-2"></i> Reset</button>
+              <button class="btn" id="loop-copy" title="Copy the whole stream (=== between turns) — ready for the Memory importer"><i class="ti ti-clipboard-text"></i> <span id="loop-copy-label">Copy stream</span></button>
+              <button class="btn" id="loop-embed" title="Harvest this stream into Memory: substrate + the agent's memory blocks as salient units"><i class="ti ti-brain"></i> Embed into memory</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prompt setup (shown until the stream has started) -->
+        <div class="loop-setup" id="loop-setup">
+          <label class="loop-setting loop-check loop-continuity-toggle">
+            <input type="checkbox" id="loop-continuity" /> Begin with continuity — load memory into this stream
+          </label>
+          <label class="loop-setting loop-check loop-continuity-toggle" title="Live surfacing: as you think, relevant past memory arises; you can also reach into memory with a recall block.">
+            <input type="checkbox" id="loop-retrieval" /> Live retrieval — surface memory as the thinking moves
+          </label>
+          <label class="loop-field-label">System — frames the stream of consciousness</label>
+          <textarea id="loop-system" class="loop-textarea" rows="3" spellcheck="false"
+            placeholder="e.g. You are thinking out loud. Each time you are prompted, continue your own train of thought, building on what you already wrote."></textarea>
+          <label class="loop-field-label">Seed prompt — the initial thought to build from</label>
+          <textarea id="loop-seed" class="loop-textarea" rows="4" spellcheck="false"
+            placeholder="The opening thought or question the loop should start expanding on…"></textarea>
+        </div>
+
+        <!-- Surfacing — what arose from memory this iteration (offered, not imposed) -->
+        <div class="loop-surfacing collapsed hidden" id="loop-surfacing">
+          <div class="lsf-head"><i class="ti ti-sparkles"></i> <span id="lsf-summary">surfacing</span><span class="lsf-toggle" id="lsf-toggle">view</span></div>
+          <div class="lsf-body" id="lsf-body"></div>
+        </div>
+
+        <!-- Transcript — the growing stream of blocks -->
+        <div class="loop-stream" id="loop-stream"></div>
+
+        <!-- Inject bar — steer the stream at a breakpoint -->
+        <div class="loop-inject hidden" id="loop-inject">
+          <div class="loop-inject-modes">
+            <button class="inject-mode active" id="inject-as-me" data-as="user"
+              title="Append a comment from you — Claude responds to it">
+              <i class="ti ti-user-up"></i> As me
+            </button>
+            <button class="inject-mode" id="inject-as-self" data-as="assistant"
+              title="Append a thought as if Claude wrote it — it continues from there">
+              <i class="ti ti-bulb"></i> As its own thought
+            </button>
+          </div>
+          <textarea id="loop-inject-text" class="loop-inject-text" rows="2" spellcheck="false"
+            placeholder="Inject a thought to steer the stream, then Continue…"></textarea>
+          <button class="btn" id="loop-inject-btn"><i class="ti ti-arrow-bar-to-down"></i> Inject</button>
+        </div>
+      </div>
+
+      <!-- Empty state -->
+      <div class="canvas-empty" id="agentic-empty">
+        <i class="ti ti-robot"></i>
+        <p>Create or open a stream to run a<br>supervised Claude loop.</p>
+        <button class="canvas-empty-btn" id="agentic-empty-btn">
+          <i class="ti ti-plus"></i> New Stream
+        </button>
+      </div>
+    </div>
+
+    <!-- MEMORY AREA — captured conversation: substrate turns + salient units -->
+    <div class="memory-area section-hidden" id="memory-area">
+      <div class="canvas-toolbar">
+        <div class="view-tabs">
+          <button class="view-tab active" id="mtab-memory"><i class="ti ti-books"></i> Conversation</button>
+        </div>
+        <div class="tb-sep"></div>
+        <span class="canvas-hint" id="mem-toolbar-hint">No conversation open</span>
+      </div>
+
+      <div class="mem-view hidden" id="mem-view">
+        <div class="mem-header">
+          <i class="ti ti-star-filled mem-star" id="mem-foundational-star" title="Foundational — memory zero"></i>
+          <input class="mem-title" id="mem-title" type="text" spellcheck="false" />
+          <span class="mem-badge" id="mem-source-badge"></span>
+          <span class="mem-badge sealed" id="mem-sealed-badge">sealed</span>
+          <button class="btn" id="mem-ingest-btn" title="Paste the agent's self-annotation (JSON / memory blocks)"><i class="ti ti-sparkles"></i> Ingest annotations</button>
+          <button class="btn" id="mem-threads-btn" title="Conversation-level open threads (one per line)"><i class="ti ti-arrows-split"></i> Open threads</button>
+          <button class="btn" id="mem-index-btn" title="Embed unindexed units for retrieval (Ollama)"><i class="ti ti-database-cog"></i> <span id="mem-index-label">Index</span></button>
+          <button class="btn" id="mem-seal-btn"><i class="ti ti-seeding"></i> Seal</button>
+        </div>
+
+        <div class="mem-body">
+          <!-- LEFT: substrate turns -->
+          <div class="mem-turns" id="mem-turns"></div>
+          <!-- RIGHT: salient units + annotation form -->
+          <div class="mem-side">
+            <div class="mem-side-head">
+              <span><i class="ti ti-sparkles"></i> SALIENT UNITS</span>
+              <span class="mem-side-count" id="mem-units-count"></span>
+            </div>
+            <div class="mem-units" id="mem-units"></div>
+            <div class="mem-annot hidden" id="mem-annot"></div>
+            <div class="mem-seal-panel hidden" id="mem-seal-panel"></div>
+            <div class="mem-seal-panel hidden" id="mem-threads-panel"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SELF-PORTRAIT VIEW (reflection) -->
+      <div class="portrait-view hidden" id="portrait-view">
+        <div class="portrait-header">
+          <i class="ti ti-user-heart"></i>
+          <span class="portrait-title">Self-portrait</span>
+          <select id="portrait-version" class="portrait-version" title="Version history"></select>
+          <button class="btn" id="portrait-digest-btn" title="The computed shape Reflect reads from"><i class="ti ti-list-search"></i> Digest</button>
+          <button class="btn primary" id="portrait-reflect-btn" title="Read the whole store and revise the self-portrait"><i class="ti ti-mirror"></i> Reflect</button>
+        </div>
+        <div class="portrait-body" id="portrait-body"></div>
+        <div class="portrait-digest hidden" id="portrait-digest"></div>
+      </div>
+
+      <div class="canvas-empty" id="memory-empty">
+        <i class="ti ti-brain"></i>
+        <p>Import a transcript or open a conversation<br>to build the memory.</p>
+        <button class="canvas-empty-btn" id="memory-empty-btn">
+          <i class="ti ti-download"></i> Import transcript
+        </button>
+      </div>
+    </div>
+
+    <!-- LEGACY EDITOR SINK — hidden. The flowchart's block-select code still
+         writes the selected block's md here (editor-title / editor-rendered /
+         raw-textarea); keeping the ids avoids touching that whole subsystem.
+         The visible right sidebar it lived in was replaced by the Tasks and
+         AI Queue tabs in each right window. -->
+    <div id="legacy-editor-sink" style="display:none;">
+      <div class="editor-header" id="editor-header">
+        <div class="editor-title" id="editor-title">No selection</div>
+      </div>
+      <div class="editor-body" id="editor-rendered"></div>
+      <textarea id="raw-textarea" spellcheck="false"></textarea>
+    </div>
+
+  </div>
+</div>
+
+<!-- Token usage dashboard -->
+<div class="modal-overlay" id="usage-overlay">
+  <div class="name-modal usage-modal">
+    <div class="name-modal-title"><i class="ti ti-chart-bar"></i> Token usage by tool</div>
+    <div class="settings-hint">Cumulative since the last reset. Cost is an estimate from Anthropic list prices for the model each tool used (cache reads ~0.1×, writes ~1.25× input).</div>
+    <div class="usage-list" id="usage-list"></div>
+    <div class="usage-total" id="usage-total"></div>
+    <div class="name-modal-row">
+      <button class="name-modal-btn" id="usage-reset">Reset</button>
+      <button class="name-modal-btn primary" id="usage-close">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-overlay" id="settings-overlay">
+  <div class="name-modal settings-modal">
+    <div class="settings-layout">
+      <div class="settings-nav">
+        <button class="settings-navbtn active" data-spage="shortcuts"><i class="ti ti-keyboard"></i> Shortcuts</button>
+        <button class="settings-navbtn" data-spage="markdown"><i class="ti ti-markdown"></i> Markdown</button>
+        <button class="settings-navbtn" data-spage="prompts"><i class="ti ti-message-code"></i> System prompts</button>
+        <button class="settings-navbtn" data-spage="credentials"><i class="ti ti-key"></i> API keys</button>
+        <button class="settings-navbtn" data-spage="cubicles"><i class="ti ti-briefcase"></i> Cubicles</button>
+        <button class="settings-navbtn" data-spage="packages"><i class="ti ti-packages"></i> Packages</button>
+        <button class="settings-navbtn" data-spage="appearance"><i class="ti ti-contrast"></i> Appearance</button>
+      </div>
+      <div class="settings-content">
+        <div class="settings-page" data-spage="shortcuts">
+          <div class="name-modal-title"><i class="ti ti-keyboard"></i> Editor keyboard shortcuts</div>
+          <div class="settings-hint">Click a shortcut to reassign it (Esc cancels). Most insert snippets at the cursor in the note editor; “New task” works anywhere.</div>
+          <div class="shortcut-list" id="shortcut-list"></div>
+        </div>
+        <div class="settings-page" data-spage="markdown" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-markdown"></i> Markdown reference</div>
+          <div class="settings-hint">Formatting the live-preview note editor understands. Markers render in place; click into one to reveal its raw code for editing.</div>
+          <div class="md-help-list" id="md-help-list"></div>
+        </div>
+        <div class="settings-page" data-spage="prompts" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-message-code"></i> System prompts</div>
+          <div class="settings-hint">The exact system instructions sent to Claude for each feature, so you can see what's asked on your behalf. Read-only.</div>
+          <div class="prompt-list" id="prompt-list"></div>
+        </div>
+        <div class="settings-page" data-spage="credentials" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-key"></i> API keys &amp; tokens</div>
+          <div class="settings-hint">Stored in <code>claude-config.json</code> in your current workspace. The Claude API key powers chat &amp; problem generation; the GitHub token enables pushing files to GitHub. They never leave your machine.</div>
+          <div class="cred-field">
+            <label class="cred-label" for="cred-apikey">Claude API key</label>
+            <div class="cred-input-row">
+              <input type="password" id="cred-apikey" class="cred-input" spellcheck="false" autocomplete="off" placeholder="sk-ant-..." />
+              <button class="cred-reveal" id="cred-apikey-reveal" title="Show / hide"><i class="ti ti-eye"></i></button>
+            </div>
+          </div>
+          <div class="cred-field">
+            <label class="cred-label" for="cred-ghtoken">GitHub token</label>
+            <div class="cred-input-row">
+              <input type="password" id="cred-ghtoken" class="cred-input" spellcheck="false" autocomplete="off" placeholder="ghp_... / github_pat_..." />
+              <button class="cred-reveal" id="cred-ghtoken-reveal" title="Show / hide"><i class="ti ti-eye"></i></button>
+            </div>
+          </div>
+          <div class="cred-actions">
+            <button class="name-modal-btn primary" id="cred-save">Save</button>
+            <span class="cred-status" id="cred-status"></span>
+          </div>
+        </div>
+        <div class="settings-page" data-spage="cubicles" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-briefcase"></i> Cubicle CLAUDE.md templates</div>
+          <div class="settings-hint">Instruction files for new cubicles. The Default template is always present — edit it to change what every new cubicle starts with (↺ restores the built-in text). Add more templates and creating a cubicle will ask which one to use. Stored locally on this machine.</div>
+          <div class="cub-tpl-list" id="cub-tpl-list"></div>
+          <button class="name-modal-btn" id="cub-tpl-add"><i class="ti ti-plus"></i> Add template</button>
+        </div>
+        <div class="settings-page" data-spage="packages" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-packages"></i> Packages</div>
+          <div class="settings-hint">Each rail tab is a package — a specialized view over files stored in Networks. Reorder tabs with the arrows, toggle optional packages on or off, and click a package's icon to pick a different one. Note workspace and Networks are core and always present.</div>
+          <div class="pkg-list" id="pkg-list"></div>
+        </div>
+        <div class="settings-page" data-spage="appearance" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-contrast"></i> Appearance</div>
+          <div class="settings-hint">High-contrast mode boosts contrast across the entire app — text and borders become crisper and backgrounds deepen toward black — for easier reading.</div>
+          <label class="settings-toggle-row">
+            <span class="settings-toggle-label">High-contrast mode</span>
+            <span class="settings-toggle">
+              <input type="checkbox" id="opt-high-contrast" />
+              <span class="settings-toggle-track"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="name-modal-row">
+      <button class="name-modal-btn primary" id="settings-close">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Memory import modal -->
+<div class="modal-overlay" id="mem-import-overlay">
+  <div class="name-modal" style="width:560px;">
+    <div class="name-modal-title">Import conversation into memory</div>
+    <input class="name-modal-input" id="mem-import-title" type="text" placeholder="Title — e.g. The Beginning" spellcheck="false" />
+    <div class="mem-import-row">
+      <label class="loop-setting">Split turns on
+        <select id="mem-import-split">
+          <option value="equals">=== lines</option>
+          <option value="dashes">--- lines</option>
+          <option value="blank">Blank lines</option>
+          <option value="single">No split (one turn)</option>
+        </select>
+      </label>
+      <label class="loop-setting">Speakers
+        <select id="mem-import-first">
+          <option value="person_001">Alternate, Jonker first</option>
+          <option value="self">Alternate, Agent first</option>
+          <option value="all-self">All Agent (self)</option>
+          <option value="all-person">All Jonker</option>
+        </select>
+      </label>
+      <label class="loop-setting loop-check">
+        <input type="checkbox" id="mem-import-foundational" /> Foundational (memory zero)
+      </label>
+    </div>
+    <textarea id="mem-import-text" class="loop-textarea" rows="12" spellcheck="false"
+      placeholder="Paste the transcript here. Speakers alternate from the first speaker; you can reassign any turn afterwards."></textarea>
+    <div class="name-modal-row">
+      <button class="name-modal-btn" id="mem-import-cancel">Cancel</button>
+      <button class="name-modal-btn primary" id="mem-import-confirm">Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- Ingest agent annotations modal -->
+<div class="modal-overlay" id="mem-annot-overlay">
+  <div class="name-modal" style="width:620px;">
+    <div class="name-modal-title">Ingest agent annotations</div>
+    <p class="mem-modal-hint">Paste the agent's own annotation — a JSON array of sidecars, or one or more <code>```memory</code> blocks. Each is located in the transcript by its <code>anchor</code> quote and stored as <b>annotated_by: self</b>.</p>
+    <textarea id="mem-ingest-text" class="loop-textarea" rows="14" spellcheck="false"
+      placeholder='[ { "anchor": "a short verbatim quote from the turn", "excerpt": "...", "salience": "high", "texture": { "temperature": "warm", "weight": "heavy", "surface": "generative" }, ... } ]'></textarea>
+    <div class="name-modal-row">
+      <button class="name-modal-btn" id="mem-ingest-spec"><i class="ti ti-clipboard"></i> Copy spec for the agent</button>
+      <button class="name-modal-btn" id="mem-ingest-cancel">Cancel</button>
+      <button class="name-modal-btn primary" id="mem-ingest-confirm">Ingest</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tree item context menu -->
+<div class="ctx-menu" id="tree-ctx-menu">
+  <div class="ctx-item" id="tree-ctx-pin" style="display:none;">
+    <i class="ti ti-pin"></i> Pin to top
+  </div>
+  <div class="ctx-item" id="tree-ctx-rename">
+    <i class="ti ti-pencil"></i> Rename
+  </div>
+  <div class="ctx-item danger" id="tree-ctx-delete">
+    <i class="ti ti-trash"></i> Delete stack
+  </div>
+</div>
+
+<!-- Confirm modal -->
+<div class="modal-overlay" id="confirm-modal-overlay">
+  <div class="name-modal">
+    <div class="name-modal-title" style="color:#cc5555;">Confirm Delete</div>
+    <div class="confirm-modal-msg" id="confirm-modal-msg" style="font-size:10px;color:#7a7468;line-height:1.7;white-space:pre-line;"></div>
+    <div class="name-modal-row" style="margin-top:4px;">
+      <button class="name-modal-btn" id="confirm-modal-cancel">Cancel</button>
+      <button class="name-modal-btn" id="confirm-modal-ok" style="background:#5a2020;border-color:#7a3030;color:#cc7070;">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Block context menu -->
+<div class="ctx-menu" id="block-ctx">
+  <div class="ctx-item" id="bctx-open"><i class="ti ti-arrow-right"></i> Open Stack</div>
+  <div class="ctx-item" id="bctx-rename"><i class="ti ti-pencil"></i> Rename</div>
+  <div class="ctx-item danger" id="bctx-delete"><i class="ti ti-trash"></i> Delete</div>
+</div>
+
+<!-- Markdown + math rendering + sanitization (note preview & Claude chat).
+     Load order matters: marked, then katex, then the marked-katex bridge
+     (it reads global.katex), then DOMPurify. -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked-katex-extension/lib/index.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<!-- Live-preview note editor (CodeMirror 6 + KaTeX), vendored bundle -->
+<script src="note-editor.bundle.js"></script>
+<script src="flowchart.js"></script>
+<script src="note-flowchart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

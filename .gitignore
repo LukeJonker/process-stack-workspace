@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Personal workspace data — never ship or publish user notes
+Project Workspace Folder/
+_UNUSED_stale_Project_Workspace_Folder/
+Reference Material/
+.last-workspace
+
+# Python
+__pycache__/
+*.pyc
+.tagnet/
+
+# Local tooling / session
+.claude/
