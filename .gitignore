@@ -15,3 +15,6 @@ __pycache__/
 
 # Local tooling / session
 .claude/
+
+# Local developer test data — never publish
+developper_test_files_folder/

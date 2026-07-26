@@ -160,6 +160,15 @@ $('btn-close')   .addEventListener('click', () => ipcRenderer.send('window-close
 $('btn-minimize').addEventListener('click', () => ipcRenderer.send('window-minimize'));
 $('btn-expand')  .addEventListener('click', () => ipcRenderer.send('window-maximize'));
 
+// Titlebar badge: "DEV" running via `npm start`, "v<version>" in the shipped build.
+(async () => {
+  const el = $('app-version-badge'); if (!el) return;
+  try {
+    const info = await ipcRenderer.invoke('app-info');
+    el.textContent = info.packaged ? 'v' + info.version : 'DEV';
+  } catch {}
+})();
+
 /* ════════════════════════════════════════════════════════════
    SIDEBAR TOGGLE & RESIZE
 ════════════════════════════════════════════════════════════ */
@@ -350,6 +359,7 @@ async function switchNoteBody(mode) {
   _noteBodyMode = mode;
   setNoteBodyTabActive();
   const n = noteRegistry[currentNoteId] || cubicleNoteReg[currentNoteId]; if (!n) return;
+  renderNoteBreadcrumb(n);   // reflect the new body tab in the path
   if (mode === 'flow') { await renderLeftFlow(currentNoteId); return; }
   const bodyPath = noteBodyPath(n, mode);
   let md = ''; const r = await ipcRenderer.invoke('read-file', bodyPath); if (r.ok) md = r.content;
@@ -641,7 +651,7 @@ $('sfv-right-max').addEventListener('click', () => setSfvMax('right'));
    When the note pane is maximised to full width, the light-grey note
    keeps its split-view width and is centred on the dark table (rather
    than stretching edge to edge). The minimap, if on, hugs its edge. */
-// The centred 800px reading layout applies to note bodies AND the stack file
+// The centred 720px reading layout applies to note bodies AND the stack file
 // editor (File view) — anywhere the left pane hosts a markdown editor.
 function leftPaneIsDoc() {
   return openType === 'note' || (openType === 'stack' && currentViewMode === 'file');
@@ -659,7 +669,7 @@ function updateNoteDominate() {
     // fills a narrow FancyZones section cleanly, and on a wide / fullscreen window
     // it stops at the maximum (comfortable line length) instead of sprawling.
     const MARGIN = 18;
-    const MAX_W = 800;                               // maximum note width (px) — tweak to taste
+    const MAX_W = 720;                               // maximum note width (px) — tweak to taste
     const mmW = _noteMinimapOn ? NOTE_MINIMAP_W : 0;
     const avail = Math.max(280, container - 2 * MARGIN - mmW);
     const w = Math.min(avail, MAX_W);
@@ -2420,7 +2430,6 @@ document.addEventListener('click', e => { if (!e.target.closest('#block-ctx') &&
 /* ════════════════════════════════════════════════════════════
    WORKSPACE
 ════════════════════════════════════════════════════════════ */
-$('canvas-empty-btn')  .addEventListener('click', openWorkspace);
 $('btn-new-root-stack').addEventListener('click', () => createRootStack());
 $('btn-new-note')      .addEventListener('click', () => createNote());
 $('btn-new-code')      .addEventListener('click', () => createCodeFile());
@@ -2672,13 +2681,27 @@ async function navigateBreadcrumb(index) {
   else           { targetId = navStack[index].stackId; navStack = navStack.slice(0, index); }
   await loadStack(targetId);
 }
+// The note workspace's selected network name (the sidebar filter), or "Global".
+function noteWsNetName() { const n = noteWsNet(); return n ? n.name : 'Global'; }
+
+// Leading "Note Workspace / <network>" crumbs shared by every note-workspace
+// breadcrumb (stack / note / code). Leaves the cursor ready for a trailing sep.
+function bcNoteWsPrefix(bc) {
+  const crumb = label => { const s = document.createElement('span'); s.className = 'bc-item'; s.textContent = label; return s; };
+  const sep   = ()    => { const s = document.createElement('span'); s.className = 'bc-sep'; s.textContent = '/'; return s; };
+  bc.appendChild(crumb('Note Workspace'));
+  bc.appendChild(sep());
+  bc.appendChild(crumb(noteWsNetName()));
+}
+
 function renderBreadcrumb() {
   const bc = $('breadcrumb'); if (!bc) return;
   bc.innerHTML = '';
+  bcNoteWsPrefix(bc);
   const parts = navStack.map(({ label }, i) => ({ label, onClick: () => navigateBreadcrumb(i) }));
   if (currentStackId) parts.push({ label: stackRegistry[currentStackId]?.name || currentStackId, current: true });
-  parts.forEach((p, idx) => {
-    if (idx > 0) { const sep = document.createElement('span'); sep.className = 'bc-sep'; sep.textContent = '/'; bc.appendChild(sep); }
+  parts.forEach((p) => {
+    const sep = document.createElement('span'); sep.className = 'bc-sep'; sep.textContent = '/'; bc.appendChild(sep);
     const item = document.createElement('span');
     item.className = 'bc-item' + (p.current ? ' bc-current' : '');
     item.textContent = p.label;
@@ -3357,14 +3380,29 @@ function destroyPanelEditors() {
 /* ════════════════════════════════════════════════════════════
    EMPTY STATE
 ════════════════════════════════════════════════════════════ */
-function showEmptyState() { const el = $('canvas-empty'); if (el) el.style.display = 'flex'; setToolbarEnabled(false); }
+function showEmptyState() {
+  const el = $('canvas-empty');
+  if (el) {
+    // First open (no base folder yet) → prompt for one. Otherwise → generic "create a stack".
+    el.innerHTML = workspaceDir
+      ? `<i class="ti ti-stack-2"></i>
+         <p>Open a workspace or create a root stack<br>to begin building your process hierarchy.</p>
+         <button class="canvas-empty-btn" id="canvas-empty-btn"><i class="ti ti-folder-open"></i> Open Workspace</button>`
+      : `<i class="ti ti-folder"></i>
+         <p>Choose a base folder where all your files are stored,<br>or create a new one to get started.</p>
+         <button class="canvas-empty-btn" id="canvas-empty-btn"><i class="ti ti-folder-open"></i> Choose base folder</button>`;
+    const b = $('canvas-empty-btn'); if (b) b.addEventListener('click', openWorkspace);
+    el.style.display = 'flex';
+  }
+  setToolbarEnabled(false);
+}
 function hideEmptyState() { const el = $('canvas-empty'); if (el) el.style.display = 'none'; }
 
 /* ════════════════════════════════════════════════════════════
    MARKDOWN TEMPLATE
 ════════════════════════════════════════════════════════════ */
 function buildDefaultMd(name) {
-  return `# ${name}\n\n## Description\nDescribe what this process does.\n\n## Inputs\n- \n\n## Outputs\n- \n\n## Constraints\n- \n`;
+  return `${name}\n===\n*Notes/Description/IO/Constraints/Logic*\n`;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -5204,7 +5242,7 @@ async function createNoteNamed(name) {
   const meta       = { id, type: 'note', name, tags: [], references: [], links: [], summary: '', pinned: false };
 
   const r1 = await ipcRenderer.invoke('write-file', jsonPath, JSON.stringify(meta, null, 2));
-  const r2 = await ipcRenderer.invoke('write-file', mdPath, `***${name}***\n===\n`);
+  const r2 = await ipcRenderer.invoke('write-file', mdPath, `${name}\n===\n*Notes*\n`);
   const r3 = await ipcRenderer.invoke('write-file', detailPath, `# ${name} — details\n\nRough work and extra detail.\n`);
   if (!r1.ok || !r2.ok || !r3.ok) { alert('Failed to write note files.'); return null; }
 
@@ -5478,6 +5516,8 @@ async function openCodeFile(id) {
 function renderCodeBreadcrumb(c) {
   const bc = $('breadcrumb'); if (!bc) return;
   bc.innerHTML = '';
+  bcNoteWsPrefix(bc);
+  const sep = document.createElement('span'); sep.className = 'bc-sep'; sep.textContent = '/'; bc.appendChild(sep);
   const cur = document.createElement('span'); cur.className = 'bc-item bc-current';
   const icon = c.language === 'javascript' ? 'ti-brand-javascript' : 'ti-brand-python';
   cur.innerHTML = `<i class="ti ${icon}" style="font-size:11px;margin-right:4px;"></i>`;
@@ -6230,10 +6270,17 @@ async function openNote(noteId) {
 function renderNoteBreadcrumb(n) {
   const bc = $('breadcrumb'); if (!bc) return;
   bc.innerHTML = '';
-  const cur = document.createElement('span'); cur.className = 'bc-item bc-current';
-  cur.innerHTML = '<i class="ti ti-note" style="font-size:11px;margin-right:4px;"></i>';
-  cur.appendChild(document.createTextNode(n.name));
-  bc.appendChild(cur);
+  bcNoteWsPrefix(bc);
+  const addSep = () => { const s = document.createElement('span'); s.className = 'bc-sep'; s.textContent = '/'; bc.appendChild(s); };
+  addSep();
+  const file = document.createElement('span'); file.className = 'bc-item';
+  file.textContent = n.name;
+  bc.appendChild(file);
+  // Current note body tab: Primary / Secondary / Flowchart.
+  const modeLabel = _noteBodyMode === 'flow' ? 'Flowchart' : _noteBodyMode === 'secondary' ? 'Secondary' : 'Primary';
+  addSep();
+  const m = document.createElement('span'); m.className = 'bc-item bc-current'; m.textContent = modeLabel;
+  bc.appendChild(m);
 }
 
 async function saveNoteMeta(noteId) {
@@ -9178,7 +9225,18 @@ const PACKAGES = [
 const RAIL_DEFAULT_HTML = {};
 PACKAGES.forEach(p => { const b = $('rail-' + p.id); if (b) RAIL_DEFAULT_HTML[p.id] = b.innerHTML; });
 
-function getRailCfg()  { try { return JSON.parse(localStorage.getItem('railPackages') || '{}'); } catch { return {}; } }
+function getRailCfg()  {
+  const raw = localStorage.getItem('railPackages');
+  // Fresh install: optional native packages start off (opt-out list seeded once).
+  // Users turn them on in Settings → Packages. Downloaded packages aren't in
+  // PACKAGES yet at this point, so they stay enabled when installed later.
+  if (raw === null) {
+    const cfg = { disabled: PACKAGES.filter(p => !p.core && !p.installed).map(p => p.id) };
+    localStorage.setItem('railPackages', JSON.stringify(cfg));
+    return cfg;
+  }
+  try { return JSON.parse(raw); } catch { return {}; }
+}
 function saveRailCfg(c) { localStorage.setItem('railPackages', JSON.stringify(c)); }
 function railOrder(cfg) {
   const ids = PACKAGES.map(p => p.id);
@@ -9931,7 +9989,7 @@ function netGenerateTags(id, section, isStack, btn) {
   if (!workspaceDir) { showTransientMessage('Open a workspace first.'); return; }
   btn.disabled = true;
   const orig = btn.innerHTML;
-  btn.innerHTML = '<i class="ti ti-loader-2 net-gen-spin"></i> Generating…';
+  btn.textContent = 'Generating…';
   netTagDoc(id).then(r => {
     btn.disabled = false; btn.innerHTML = orig;
     if (!r.ok) { showTransientMessage('Tag generation failed: ' + (r.error || 'unknown')); return; }
@@ -9949,7 +10007,7 @@ function attachGraphToggle(section, gBox, noteId) {
   btn.className = 'meta-gen-tags meta-graph-toggle';
   const paint = () => {
     gBox.style.display = _metaGraphHidden ? 'none' : '';
-    btn.innerHTML = _metaGraphHidden ? '<i class="ti ti-eye"></i> Show' : '<i class="ti ti-eye-off"></i> Hide';
+    btn.textContent = _metaGraphHidden ? 'Show' : 'Hide';
     btn.title = _metaGraphHidden ? 'Show the reference graph' : 'Hide the reference graph';
   };
   paint();
@@ -9968,7 +10026,7 @@ function attachGenerateTags(section, id, isStack) {
   label.classList.add('has-gen');
   const btn = document.createElement('button');
   btn.className = 'meta-gen-tags';
-  btn.innerHTML = '<i class="ti ti-sparkles"></i> Generate tags';
+  btn.textContent = 'Generate tags';
   btn.title = 'Generate tags for this file with the network (Ollama)';
   btn.addEventListener('click', () => netGenerateTags(id, section, isStack, btn));
   label.appendChild(btn);
@@ -10770,14 +10828,20 @@ function renderNetOllama() {
 /* Top-bar label for the Network section: "current network · current note". */
 function netUpdateTitlebar() {
   const netEl = $('net-tb-network'), noteEl = $('net-tb-note'), sep = $('net-tb-sep');
+  const modeEl = $('net-tb-mode'), modeSep = $('net-tb-mode-sep');
   if (!netEl) return;
   const net = netActiveNetwork();
   netEl.textContent = net ? net.name : 'Global';
   const meta = netState.centerId && netDocMeta(netState.centerId);
+  const showMode = (label) => { if (modeEl) { modeEl.textContent = label; modeEl.style.display = label ? '' : 'none'; } if (modeSep) modeSep.style.display = label ? '' : 'none'; };
   if (meta && netState.view === 'associate') {
     noteEl.textContent = meta.name; noteEl.style.display = ''; if (sep) sep.style.display = '';
+    // Append the current body tab (Primary/Secondary) when the note has one.
+    const d = netResolveLeftDoc(netState.centerId);
+    showMode(d && !d.isRef && d.hasSecondary ? (netState._noteTab === 'secondary' ? 'Secondary' : 'Primary') : '');
   } else {
     noteEl.textContent = ''; noteEl.style.display = 'none'; if (sep) sep.style.display = 'none';
+    showMode('');
   }
 }
 
@@ -12375,6 +12439,7 @@ function openSettings()  {
   renderMarkdownHelp();
   renderSystemPrompts();
   loadCredentials();
+  { const wp = $('ws-path'); if (wp) wp.value = workspaceDir || ''; }
   { const cb = $('opt-high-contrast'); if (cb) cb.checked = isHighContrast(); }
   renderCubTemplates();
   renderPackagesPage();
@@ -12382,33 +12447,53 @@ function openSettings()  {
   $('settings-overlay').classList.add('open');
 }
 
-/* ── Credentials page (API key + GitHub token) ── */
+/* ── Credentials page (provider toggles + keys) ──
+   Each provider (Claude, Ollama) has an on/off toggle gated on its required
+   detail: no key/model → the toggle can't stay on. GitHub token is separate. */
 async function loadCredentials() {
   const ak = $('cred-apikey'), gh = $('cred-ghtoken'), status = $('cred-status');
+  const om = $('cred-ollama-model'), oh = $('cred-ollama-host');
+  const claudeTog = $('opt-claude'), ollamaTog = $('opt-ollama');
   if (!ak || !gh) return;
   if (status) status.textContent = '';
+  const fields = [ak, gh, om, oh], togs = [claudeTog, ollamaTog];
   if (!workspaceDir) {
-    ak.value = ''; gh.value = '';
-    ak.disabled = gh.disabled = true;
+    fields.forEach(f => { if (f) { f.value = ''; f.disabled = true; } });
+    togs.forEach(t => { if (t) { t.checked = false; t.disabled = true; } });
     if (status) { status.textContent = 'Open a workspace to edit credentials.'; status.className = 'cred-status warn'; }
     return;
   }
-  ak.disabled = gh.disabled = false;
+  fields.forEach(f => { if (f) f.disabled = false; });
+  togs.forEach(t => { if (t) t.disabled = false; });
   try {
     const c = await ipcRenderer.invoke('get-credentials', workspaceDir);
     ak.value = (c && c.apiKey) || '';
     gh.value = (c && c.githubToken) || '';
+    if (om) om.value = (c && c.ollamaModel) || '';
+    if (oh) oh.value = (c && c.ollamaHost) || '';
+    // A provider is only on if its required detail is actually present.
+    if (claudeTog) claudeTog.checked = !!(c && c.claudeEnabled) && ak.value.trim() !== '';
+    if (ollamaTog) ollamaTog.checked = !!(c && c.ollamaEnabled) && !!(om && om.value.trim() !== '');
   } catch { ak.value = ''; gh.value = ''; }
 }
 
 async function saveCredentials() {
   const ak = $('cred-apikey'), gh = $('cred-ghtoken'), status = $('cred-status');
+  const om = $('cred-ollama-model'), oh = $('cred-ollama-host');
+  const claudeTog = $('opt-claude'), ollamaTog = $('opt-ollama');
   if (!workspaceDir) {
     if (status) { status.textContent = 'Open a workspace first.'; status.className = 'cred-status warn'; }
     return;
   }
+  // Enforce the gate on save too: no key/model → provider stays off.
+  const claudeEnabled = !!(claudeTog && claudeTog.checked) && ak.value.trim() !== '';
+  const ollamaEnabled = !!(ollamaTog && ollamaTog.checked) && !!(om && om.value.trim() !== '');
+  if (claudeTog) claudeTog.checked = claudeEnabled;
+  if (ollamaTog) ollamaTog.checked = ollamaEnabled;
   const r = await ipcRenderer.invoke('save-credentials', {
     workspaceDir, apiKey: ak.value, githubToken: gh.value,
+    ollamaModel: om ? om.value : '', ollamaHost: oh ? oh.value : '',
+    claudeEnabled, ollamaEnabled,
   });
   if (status) {
     if (r && r.ok) { status.textContent = 'Saved.'; status.className = 'cred-status ok'; }
@@ -12429,6 +12514,20 @@ async function saveCredentials() {
   const akRev = $('cred-apikey-reveal'), ghRev = $('cred-ghtoken-reveal');
   if (akRev) akRev.addEventListener('click', () => toggle('cred-apikey', akRev));
   if (ghRev) ghRev.addEventListener('click', () => toggle('cred-ghtoken', ghRev));
+  // Can't switch a provider on without its detail — revert and prompt for it.
+  const gate = (tog, inp, label) => {
+    if (!tog) return;
+    tog.addEventListener('change', () => {
+      if (tog.checked && !(inp && inp.value.trim())) {
+        tog.checked = false;
+        if (inp) inp.focus();
+        const status = $('cred-status');
+        if (status) { status.textContent = 'Enter the ' + label + ' first to turn this on.'; status.className = 'cred-status warn'; }
+      }
+    });
+  };
+  gate($('opt-claude'), $('cred-apikey'), 'Claude API key');
+  gate($('opt-ollama'), $('cred-ollama-model'), 'Ollama model');
 })();
 /* ── Cubicle CLAUDE.md templates (Settings → Cubicles) ──
    A local list of instruction files selectable when creating a cubicle. */
@@ -12481,6 +12580,11 @@ function renderCubTemplates() {
     saveCubTemplates(list);
     renderCubTemplates();
   }); }
+
+{ const b = $('ws-change'); if (b) b.addEventListener('click', async () => {
+  await openWorkspace();
+  const wp = $('ws-path'); if (wp) wp.value = workspaceDir || '';
+}); }
 
 function closeSettings() { if (_shortcutRecordCleanup) _shortcutRecordCleanup(); $('settings-overlay').classList.remove('open'); }
 $('settings-close').addEventListener('click', closeSettings);

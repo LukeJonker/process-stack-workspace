@@ -71,13 +71,18 @@
       </div>
       <!-- Network section: current network · current note (replaces the breadcrumb) -->
       <div class="net-titlebar" id="network-titlebar" style="display:none;">
-        <span class="net-tb-label"><i class="ti ti-affiliate"></i> <span id="net-tb-network">Global</span></span>
-        <span class="net-tb-sep" id="net-tb-sep">\</span>
+        <span class="net-tb-label">Networks</span>
+        <span class="net-tb-sep">/</span>
+        <span class="net-tb-network" id="net-tb-network">Global</span>
+        <span class="net-tb-sep" id="net-tb-sep">/</span>
         <span class="net-tb-note" id="net-tb-note"></span>
+        <span class="net-tb-sep" id="net-tb-mode-sep">/</span>
+        <span class="net-tb-note" id="net-tb-mode"></span>
       </div>
     </div>
 
     <div class="titlebar-right">
+      <span class="tb-version" id="app-version-badge"></span>
       <button class="tb-btn disabled" id="nav-back" title="Back (previously open file)">
         <i class="ti ti-arrow-left"></i>
       </button>
@@ -769,6 +774,8 @@
     </div>
 
   </div>
+  <!-- Thin bottom bar mirroring the titlebar -->
+  <div class="botbar"></div>
 </div>
 
 <!-- Token usage dashboard -->
@@ -790,6 +797,7 @@
   <div class="name-modal settings-modal">
     <div class="settings-layout">
       <div class="settings-nav">
+        <button class="settings-navbtn" data-spage="workspace"><i class="ti ti-folder"></i> Base folder</button>
         <button class="settings-navbtn active" data-spage="shortcuts"><i class="ti ti-keyboard"></i> Shortcuts</button>
         <button class="settings-navbtn" data-spage="markdown"><i class="ti ti-markdown"></i> Markdown</button>
         <button class="settings-navbtn" data-spage="prompts"><i class="ti ti-message-code"></i> System prompts</button>
@@ -799,6 +807,17 @@
         <button class="settings-navbtn" data-spage="appearance"><i class="ti ti-contrast"></i> Appearance</button>
       </div>
       <div class="settings-content">
+        <div class="settings-page" data-spage="workspace" style="display:none;">
+          <div class="name-modal-title"><i class="ti ti-folder"></i> Base folder</div>
+          <div class="settings-hint">Every stack, note, code file and network is stored as a file in this folder. Change it to switch to a different set of files, or point at a folder that already has files to open them. The picker lets you create a new folder at any location too.</div>
+          <div class="cred-field">
+            <label class="cred-label" for="ws-path">Current base folder</label>
+            <div class="cred-input-row">
+              <input type="text" id="ws-path" class="cred-input" readonly placeholder="No base folder chosen yet" />
+              <button class="name-modal-btn" id="ws-change"><i class="ti ti-folder-open"></i> Change…</button>
+            </div>
+          </div>
+        </div>
         <div class="settings-page" data-spage="shortcuts">
           <div class="name-modal-title"><i class="ti ti-keyboard"></i> Editor keyboard shortcuts</div>
           <div class="settings-hint">Click a shortcut to reassign it (Esc cancels). Most insert snippets at the cursor in the note editor; “New task” works anywhere.</div>
@@ -816,7 +835,15 @@
         </div>
         <div class="settings-page" data-spage="credentials" style="display:none;">
           <div class="name-modal-title"><i class="ti ti-key"></i> API keys &amp; tokens</div>
-          <div class="settings-hint">Stored in <code>claude-config.json</code> in your current workspace. The Claude API key powers chat &amp; problem generation; the GitHub token enables pushing files to GitHub. They never leave your machine.</div>
+          <div class="settings-hint">Stored in <code>claude-config.json</code> in your current workspace. Turn a provider on to use it — you must supply its details first, otherwise the toggle won't stay on. Nothing leaves your machine.</div>
+
+          <label class="settings-toggle-row">
+            <span class="settings-toggle-label">Claude</span>
+            <span class="settings-toggle">
+              <input type="checkbox" id="opt-claude" />
+              <span class="settings-toggle-track"></span>
+            </span>
+          </label>
           <div class="cred-field">
             <label class="cred-label" for="cred-apikey">Claude API key</label>
             <div class="cred-input-row">
@@ -824,6 +851,27 @@
               <button class="cred-reveal" id="cred-apikey-reveal" title="Show / hide"><i class="ti ti-eye"></i></button>
             </div>
           </div>
+
+          <label class="settings-toggle-row">
+            <span class="settings-toggle-label">Ollama (local models)</span>
+            <span class="settings-toggle">
+              <input type="checkbox" id="opt-ollama" />
+              <span class="settings-toggle-track"></span>
+            </span>
+          </label>
+          <div class="cred-field">
+            <label class="cred-label" for="cred-ollama-model">Installed model</label>
+            <div class="cred-input-row">
+              <input type="text" id="cred-ollama-model" class="cred-input" spellcheck="false" autocomplete="off" placeholder="llama3.2-vision" />
+            </div>
+          </div>
+          <div class="cred-field">
+            <label class="cred-label" for="cred-ollama-host">Ollama host</label>
+            <div class="cred-input-row">
+              <input type="text" id="cred-ollama-host" class="cred-input" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:11434" />
+            </div>
+          </div>
+
           <div class="cred-field">
             <label class="cred-label" for="cred-ghtoken">GitHub token</label>
             <div class="cred-input-row">

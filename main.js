@@ -109,6 +109,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
 ipcMain.handle('userdata-path', () => app.getPath('userData'));
+ipcMain.handle('app-info', () => ({ packaged: app.isPackaged, version: app.getVersion() }));
 
 /* ── Window controls ─────────────────────────────────────── */
 ipcMain.on('window-close',    () => mainWindow.close());
@@ -924,23 +925,31 @@ function readApiKey(workspaceDir) {
    Read/write the Claude API key + GitHub token in the workspace's
    claude-config.json, preserving any other keys already in the file. */
 ipcMain.handle('get-credentials', (_, workspaceDir) => {
-  const out = { apiKey: '', githubToken: '' };
+  const out = { apiKey: '', githubToken: '', ollamaModel: '', ollamaHost: '', claudeEnabled: false, ollamaEnabled: false };
   if (!workspaceDir) return out;
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(workspaceDir, 'claude-config.json'), 'utf8'));
     if (typeof cfg.apiKey === 'string')      out.apiKey = cfg.apiKey;
     if (typeof cfg.githubToken === 'string') out.githubToken = cfg.githubToken;
+    if (typeof cfg.ollamaModel === 'string') out.ollamaModel = cfg.ollamaModel;
+    if (typeof cfg.ollamaHost === 'string')  out.ollamaHost = cfg.ollamaHost;
+    out.claudeEnabled = !!cfg.claudeEnabled;
+    out.ollamaEnabled = !!cfg.ollamaEnabled;
   } catch {}
   return out;
 });
 
-ipcMain.handle('save-credentials', (_, { workspaceDir, apiKey, githubToken } = {}) => {
+ipcMain.handle('save-credentials', (_, { workspaceDir, apiKey, githubToken, ollamaModel, ollamaHost, claudeEnabled, ollamaEnabled } = {}) => {
   if (!workspaceDir) return { ok: false, error: 'Open a workspace first — credentials are stored per workspace.' };
   const file = path.join(workspaceDir, 'claude-config.json');
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  if (typeof apiKey === 'string')      cfg.apiKey = apiKey.trim();
-  if (typeof githubToken === 'string') cfg.githubToken = githubToken.trim();
+  if (typeof apiKey === 'string')       cfg.apiKey = apiKey.trim();
+  if (typeof githubToken === 'string')  cfg.githubToken = githubToken.trim();
+  if (typeof ollamaModel === 'string')  cfg.ollamaModel = ollamaModel.trim();
+  if (typeof ollamaHost === 'string')   cfg.ollamaHost = ollamaHost.trim();
+  if (typeof claudeEnabled === 'boolean') cfg.claudeEnabled = claudeEnabled;
+  if (typeof ollamaEnabled === 'boolean') cfg.ollamaEnabled = ollamaEnabled;
   try { fs.writeFileSync(file, JSON.stringify(cfg, null, 2)); return { ok: true }; }
   catch (e) { return { ok: false, error: e.message }; }
 });
